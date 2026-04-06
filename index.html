@@ -252,11 +252,29 @@
       </div>
     </div>
 
-    <!-- Whale Alerts -->
+    <!-- Mempool + Halving -->
     <div class="panel">
-      <div class="panel-title">Whale Alerts</div>
-      <div id="whale-alerts">
-        <div class="whale-alert loading"><span>Loading whale data...</span></div>
+      <div class="panel-title">Mempool // BTC Network</div>
+      <div class="status-row">
+        <span class="status-label">FEES (fastest)</span>
+        <span class="status-value" id="fee-fastest" style="color:var(--red)">-- sat/vB</span>
+      </div>
+      <div class="status-row">
+        <span class="status-label">FEES (30 min)</span>
+        <span class="status-value" id="fee-half" style="color:var(--yellow)">-- sat/vB</span>
+      </div>
+      <div class="status-row">
+        <span class="status-label">FEES (1 hr)</span>
+        <span class="status-value" id="fee-hour" style="color:var(--green)">-- sat/vB</span>
+      </div>
+      <div class="status-row">
+        <span class="status-label">MEMPOOL</span>
+        <span class="status-value" id="mempool-size">-- txs</span>
+      </div>
+      <div style="margin-top:12px;padding-top:12px;border-top:1px solid var(--green-dark)">
+        <div style="font-size:10px;color:var(--green-dim);letter-spacing:1px;margin-bottom:6px">NEXT HALVING</div>
+        <div style="font-family:'Orbitron',sans-serif;font-size:14px;color:var(--green)" id="halving-countdown">...</div>
+        <div style="font-size:10px;color:var(--green-dim);margin-top:4px">Blocks remaining: <span id="halving-blocks">--</span></div>
       </div>
     </div>
 
@@ -281,10 +299,18 @@
       <a href="https://jup.ag" target="_blank" class="quick-link">Jupiter Exchange</a>
     </div>
 
+    <!-- StackerZero Feed -->
+    <div class="panel" style="grid-column:span 2">
+      <div class="panel-title">🟠 StackerZero // Latest Intel</div>
+      <div id="sz-feed">
+        <div class="tg-post loading"><div class="tg-text">Loading StackerZero feed...</div></div>
+      </div>
+    </div>
+
     <!-- System Stats -->
-    <div class="panel" style="grid-column:span 3">
+    <div class="panel" style="grid-column:span 1">
       <div class="panel-title">MollyOS System</div>
-      <div style="display:grid;grid-template-columns:repeat(5,1fr);gap:16px;font-size:12px;">
+      <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:16px;font-size:12px;">
         <div><div style="color:var(--green-dim)">VERSION</div><div style="margin-top:4px">v1.0.0</div></div>
         <div><div style="color:var(--green-dim)">UPTIME</div><div style="margin-top:4px" id="uptime">0d 0h 0m</div></div>
         <div><div style="color:var(--green-dim)">API STATUS</div><div style="margin-top:4px" id="api-status">● CHECKING</div></div>
@@ -565,6 +591,86 @@
       document.getElementById('ticker').innerHTML = `<span class="ticker-item">${text}</span><span class="ticker-item">${text}</span>`;
     }
 
+    // ── MEMPOOL FEES ──────────────────────────────────────────
+    async function fetchMempool() {
+      try {
+        const r = await fetch('https://mempool.space/api/v1/fees/recommended');
+        const d = await r.json();
+        document.getElementById('fee-fastest').textContent = d.fastestFee + ' sat/vB';
+        document.getElementById('fee-half').textContent = d.halfHourFee + ' sat/vB';
+        document.getElementById('fee-hour').textContent = d.hourFee + ' sat/vB';
+      } catch(e) {}
+      try {
+        const r2 = await fetch('https://mempool.space/api/mempool');
+        const d2 = await r2.json();
+        document.getElementById('mempool-size').textContent = d2.count.toLocaleString() + ' txs';
+      } catch(e) {}
+    }
+
+    // ── HALVING COUNTDOWN ────────────────────────────────────
+    async function fetchHalving() {
+      try {
+        const r = await fetch('https://mempool.space/api/blocks/tip/height');
+        const currentBlock = await r.json();
+        const HALVING_INTERVAL = 210000;
+        const nextHalving = Math.ceil(currentBlock / HALVING_INTERVAL) * HALVING_INTERVAL;
+        const blocksLeft = nextHalving - currentBlock;
+        // ~10 min per block
+        const minutesLeft = blocksLeft * 10;
+        const days = Math.floor(minutesLeft / 1440);
+        const hours = Math.floor((minutesLeft % 1440) / 60);
+        document.getElementById('halving-blocks').textContent = blocksLeft.toLocaleString();
+        document.getElementById('halving-countdown').textContent = `~${days}d ${hours}h`;
+      } catch(e) {}
+    }
+
+    // ── STACKERZERO FEED ─────────────────────────────────────
+    async function fetchStackerZero() {
+      try {
+        // Fetch latest briefings from StackerZero RSS or GitHub
+        const r = await fetch('https://api.github.com/repos/Jrich82/stackerzero/contents/content/briefings?ref=master');
+        const files = await r.json();
+        if (!Array.isArray(files)) throw new Error('No files');
+        // Sort by name descending (newest first), take top 3
+        const recent = files
+          .filter(f => f.name.endsWith('.md') && !f.name.includes('template'))
+          .sort((a, b) => b.name.localeCompare(a.name))
+          .slice(0, 3);
+        if (recent.length === 0) throw new Error('No briefings');
+        document.getElementById('sz-feed').innerHTML = recent.map(f => {
+          const date = f.name.replace('.md', '');
+          const title = date.length > 10
+            ? date.substring(0, 10) + ' — Special Report'
+            : date + ' — Daily Briefing';
+          return `<div class="tg-post">
+            <div class="tg-meta"><span>${date}</span><span>StackerZero</span></div>
+            <div class="tg-text">
+              <a href="https://stackerzero.com/briefings/${date}" target="_blank" class="tg-link">${title}</a>
+            </div>
+          </div>`;
+        }).join('');
+      } catch(e) {
+        document.getElementById('sz-feed').innerHTML = `
+          <div class="tg-post">
+            <div class="tg-text">
+              <a href="https://stackerzero.com" target="_blank" class="tg-link">→ stackerzero.com</a><br>
+              <span style="color:var(--green-dim);font-size:11px">Latest Bitcoin defense briefings</span>
+            </div>
+          </div>`;
+      }
+    }
+
+    // ── BTC DOMINANCE ────────────────────────────────────────
+    async function fetchDominance() {
+      try {
+        const r = await fetch('https://api.coingecko.com/api/v3/global');
+        const d = await r.json();
+        const dom = d.data.market_cap_percentage.btc.toFixed(1);
+        // Add to ticker
+        headlines.unshift(`🟠 BTC DOMINANCE: ${dom}%`);
+      } catch(e) {}
+    }
+
     // ── INIT ──────────────────────────────────────────────────
     fetchCryptoPrices();
     fetchBTCRange();
@@ -572,6 +678,10 @@
     fetchWeather();
     generateWhaleAlerts();
     fetchTelegramFeed();
+    fetchMempool();
+    fetchHalving();
+    fetchStackerZero();
+    fetchDominance();
     updateTicker();
     updateSnipeData();
 
@@ -581,6 +691,9 @@
     setInterval(fetchWeather, 600000);
     setInterval(generateWhaleAlerts, 120000);
     setInterval(fetchTelegramFeed, CONFIG.TELEGRAM_REFRESH);
+    setInterval(fetchMempool, 60000);
+    setInterval(fetchHalving, 600000);
+    setInterval(fetchStackerZero, 600000);
     setInterval(updateSnipeData, 60000);
   </script>
 </body>
