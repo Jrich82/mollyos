@@ -1,0 +1,587 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>MOLLY//OS</title>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&family=Orbitron:wght@700;900&display=swap" rel="stylesheet">
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    :root {
+      --green: #00ff41;
+      --green-dim: #00ff4180;
+      --green-dark: #00ff4130;
+      --red: #ff3333;
+      --yellow: #ffcc00;
+      --bg: #000000;
+    }
+
+    body {
+      background: var(--bg);
+      color: var(--green);
+      font-family: 'JetBrains Mono', monospace;
+      overflow: hidden;
+      min-height: 100vh;
+    }
+
+    #matrix { position: fixed; top: 0; left: 0; z-index: 0; }
+
+    .scanlines {
+      position: fixed; inset: 0; z-index: 100; pointer-events: none;
+      background: repeating-linear-gradient(0deg, rgba(0,0,0,0.15) 0px, rgba(0,0,0,0.15) 1px, transparent 1px, transparent 2px);
+    }
+
+    .vignette {
+      position: fixed; inset: 0; z-index: 99; pointer-events: none;
+      background: radial-gradient(ellipse at center, transparent 0%, rgba(0,0,0,0.4) 100%);
+    }
+
+    .flicker {
+      position: fixed; inset: 0; z-index: 98; pointer-events: none;
+      animation: flicker 0.1s infinite; background: transparent;
+    }
+    @keyframes flicker { 0%,100% { opacity:0; } 50% { opacity:0.02; background:white; } }
+
+    .header {
+      position: fixed; top: 0; left: 0; right: 0; z-index: 50;
+      background: rgba(0,0,0,0.9); border-bottom: 1px solid var(--green-dark);
+      padding: 12px 24px; display: flex; justify-content: space-between; align-items: center;
+      backdrop-filter: blur(10px);
+    }
+
+    .logo {
+      font-family: 'Orbitron', sans-serif; font-size: 28px; font-weight: 900;
+      letter-spacing: 4px;
+      text-shadow: 0 0 20px var(--green), 0 0 40px var(--green);
+      animation: glow 2s ease-in-out infinite;
+    }
+    @keyframes glow {
+      0%,100% { text-shadow: 0 0 20px var(--green), 0 0 40px var(--green); }
+      50% { text-shadow: 0 0 30px var(--green), 0 0 60px var(--green), 0 0 80px var(--green); }
+    }
+
+    .header-right { display: flex; gap: 24px; font-size: 12px; align-items: center; }
+
+    .status-dot {
+      display: inline-block; width: 8px; height: 8px;
+      background: var(--green); border-radius: 50%; margin-right: 6px;
+      animation: pulse 1.5s infinite; box-shadow: 0 0 10px var(--green);
+    }
+    @keyframes pulse { 0%,100% { opacity:1; } 50% { opacity:0.5; } }
+
+    .dashboard {
+      position: relative; z-index: 10;
+      padding: 80px 24px 60px; height: 100vh;
+      display: grid;
+      grid-template-columns: 1.2fr 1fr 1fr 1.5fr 1fr;
+      grid-template-rows: 1fr 1fr 0.7fr;
+      gap: 16px;
+    }
+
+    .panel {
+      background: rgba(0,0,0,0.85); border: 1px solid var(--green-dark);
+      position: relative; padding: 20px;
+      box-shadow: 0 0 30px rgba(0,255,65,0.1), inset 0 0 30px rgba(0,255,65,0.05);
+      backdrop-filter: blur(5px);
+    }
+    .panel::before {
+      content: ''; position: absolute; top: -1px; left: 20px; right: 20px;
+      height: 1px; background: linear-gradient(90deg, transparent, var(--green), transparent);
+    }
+    .panel-title {
+      position: absolute; top: -10px; left: 16px;
+      background: black; padding: 0 8px; font-size: 10px;
+      letter-spacing: 2px; text-transform: uppercase; color: var(--green-dim);
+    }
+
+    .btc-panel { grid-row: span 2; }
+
+    .price-main {
+      font-family: 'Orbitron', sans-serif; font-size: 48px; font-weight: 700;
+      text-shadow: 0 0 30px var(--green); margin-top: 10px;
+    }
+    .price-change { font-size: 18px; margin-top: 8px; }
+    .price-change.up { color: var(--green); }
+    .price-change.down { color: var(--red); }
+
+    .chart-container {
+      margin-top: 20px; height: 120px;
+      display: flex; align-items: flex-end; gap: 4px;
+    }
+    .chart-bar {
+      flex: 1; background: linear-gradient(to top, var(--green-dark), var(--green-dim));
+      border-top: 2px solid var(--green); min-height: 4px;
+      box-shadow: 0 0 10px var(--green-dark);
+    }
+
+    .sol-price { font-family: 'Orbitron', sans-serif; font-size: 36px; text-shadow: 0 0 20px var(--green); }
+
+    .fg-value {
+      font-family: 'Orbitron', sans-serif; font-size: 72px; font-weight: 900;
+      text-align: center; margin-top: 10px; transition: all 0.5s;
+    }
+    .fg-label { text-align: center; font-size: 14px; letter-spacing: 3px; margin-top: 8px; }
+    .fg-bar { height: 8px; background: #111; border: 1px solid var(--green-dark); border-radius: 4px; margin-top: 20px; overflow: hidden; }
+    .fg-fill { height: 100%; background: linear-gradient(90deg, #ff0000, #ff6600, #ffff00, #88ff00, #00ff41); transition: width 0.5s; }
+
+    .time { font-family: 'Orbitron', sans-serif; font-size: 42px; text-shadow: 0 0 20px var(--green); text-align: center; }
+    .date { text-align: center; font-size: 12px; color: var(--green-dim); margin-top: 8px; }
+
+    .weather-temp { font-family: 'Orbitron', sans-serif; font-size: 36px; text-shadow: 0 0 15px var(--green); }
+    .weather-condition { font-size: 12px; color: var(--green-dim); margin-top: 4px; }
+    .weather-icon { font-size: 48px; opacity: 0.7; }
+
+    .status-row { display: flex; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid var(--green-dark); font-size: 12px; }
+    .status-row:last-child { border-bottom: none; }
+    .status-label { color: var(--green-dim); }
+    .status-value { font-weight: 700; }
+    .status-armed { color: var(--green); animation: pulse 1s infinite; }
+
+    .whale-alert { display: flex; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--green-dark); font-size: 12px; align-items: center; }
+    .whale-time { color: var(--green-dim); width: 36px; }
+    .whale-action { width: 60px; font-weight: 700; }
+    .whale-action.buy { color: var(--green); }
+    .whale-action.sell { color: var(--red); }
+    .whale-action.transfer { color: var(--yellow); }
+
+    .ticker {
+      position: fixed; bottom: 0; left: 0; right: 0; z-index: 50;
+      background: rgba(0,0,0,0.95); border-top: 1px solid var(--green-dark);
+      padding: 10px 0; overflow: hidden;
+    }
+    .ticker-content { display: flex; white-space: nowrap; animation: scroll 60s linear infinite; font-size: 13px; }
+    @keyframes scroll { 0% { transform: translateX(0); } 100% { transform: translateX(-50%); } }
+    .ticker-item { padding: 0 40px; }
+
+    .loading { opacity: 0.5; animation: blink 1s infinite; }
+    @keyframes blink { 0%,100% { opacity:0.5; } 50% { opacity:0.2; } }
+
+    .quick-link {
+      display: block; padding: 8px 0; color: var(--green); text-decoration: none;
+      font-size: 12px; border-bottom: 1px solid var(--green-dark); transition: all 0.2s;
+    }
+    .quick-link:hover { color: white; text-shadow: 0 0 10px var(--green); padding-left: 8px; }
+    .quick-link::before { content: '→ '; }
+
+    .telegram-panel { display: flex; flex-direction: column; }
+    .telegram-feed { flex: 1; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--green-dark) transparent; }
+    .telegram-feed::-webkit-scrollbar { width: 6px; }
+    .telegram-feed::-webkit-scrollbar-thumb { background: var(--green-dark); border-radius: 3px; }
+
+    .tg-post { padding: 12px; border-bottom: 1px solid var(--green-dark); transition: background 0.2s; }
+    .tg-post:hover { background: rgba(0,255,65,0.05); }
+    .tg-meta { font-size: 10px; color: var(--green-dim); margin-bottom: 6px; display: flex; justify-content: space-between; }
+    .tg-text { font-size: 13px; line-height: 1.5; color: var(--green); }
+    .tg-media { margin-top: 8px; padding: 6px 10px; background: var(--green-dark); border-radius: 4px; font-size: 11px; color: var(--green-dim); }
+    .tg-link { color: #00ccff; text-decoration: none; }
+    .tg-link:hover { text-decoration: underline; }
+    @keyframes newPost { 0% { background: rgba(0,255,65,0.2); } 100% { background: transparent; } }
+    .tg-new { animation: newPost 2s ease-out; }
+  </style>
+</head>
+<body>
+  <canvas id="matrix"></canvas>
+  <div class="scanlines"></div>
+  <div class="vignette"></div>
+  <div class="flicker"></div>
+
+  <header class="header">
+    <div class="logo">MOLLY//OS</div>
+    <div class="header-right">
+      <span><span class="status-dot"></span>MAINNET</span>
+      <span style="color:var(--green-dim)">BLOCK: <span id="block-height">---</span></span>
+      <span style="color:var(--green-dim)">UPDATED: <span id="last-update">--:--:--</span></span>
+    </div>
+  </header>
+
+  <main class="dashboard">
+    <!-- BTC Panel -->
+    <div class="panel btc-panel">
+      <div class="panel-title">BTC/USD</div>
+      <div class="price-main" id="btc-price">$--,---</div>
+      <div class="price-change" id="btc-change">--- %</div>
+      <div style="margin-top:20px;font-size:11px;color:var(--green-dim)">24H RANGE</div>
+      <div style="font-size:13px;margin-top:4px">
+        <span id="btc-low">$--,---</span> — <span id="btc-high">$--,---</span>
+      </div>
+      <div class="chart-container" id="btc-chart"></div>
+      <div style="margin-top:20px;padding-top:16px;border-top:1px solid var(--green-dark)">
+        <div style="font-size:11px;color:var(--green-dim);margin-bottom:8px">SOL/USD</div>
+        <div class="sol-price" id="sol-price">$---</div>
+        <div class="price-change" id="sol-change">--- %</div>
+      </div>
+    </div>
+
+    <!-- Fear & Greed -->
+    <div class="panel">
+      <div class="panel-title">Fear &amp; Greed Index</div>
+      <div class="fg-value" id="fg-value">--</div>
+      <div class="fg-label" id="fg-label">LOADING...</div>
+      <div class="fg-bar"><div class="fg-fill" id="fg-fill" style="width:50%"></div></div>
+    </div>
+
+    <!-- Clock -->
+    <div class="panel">
+      <div class="panel-title">System Time // Maine</div>
+      <div class="time" id="clock">--:--:--</div>
+      <div class="date" id="date">Loading...</div>
+    </div>
+
+    <!-- Telegram Feed -->
+    <div class="panel telegram-panel" style="grid-column:span 2;grid-row:span 2;">
+      <div class="panel-title">📡 @<span id="tg-channel-name">TheRuralDegen</span></div>
+      <div id="telegram-feed" class="telegram-feed">
+        <div class="tg-post loading">
+          <div class="tg-meta">Connecting to Telegram...</div>
+          <div class="tg-text">Initializing feed...</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Weather -->
+    <div class="panel">
+      <div class="panel-title">Weather // Bangor, ME</div>
+      <div style="display:flex;justify-content:space-between;align-items:center">
+        <div>
+          <div class="weather-temp" id="weather-temp">--°F</div>
+          <div class="weather-condition" id="weather-condition">Loading...</div>
+          <div style="font-size:11px;color:var(--green-dim);margin-top:8px">Feels like: <span id="weather-feels">--°F</span></div>
+        </div>
+        <div class="weather-icon" id="weather-icon">⌛</div>
+      </div>
+    </div>
+
+    <!-- Whale Alerts -->
+    <div class="panel">
+      <div class="panel-title">Whale Alerts</div>
+      <div id="whale-alerts">
+        <div class="whale-alert loading"><span>Loading whale data...</span></div>
+      </div>
+    </div>
+
+    <!-- Snipe Status -->
+    <div class="panel">
+      <div class="panel-title">Maineiac Snipe</div>
+      <div class="status-row"><span class="status-label">STATUS</span><span class="status-value status-armed">● ARMED</span></div>
+      <div class="status-row"><span class="status-label">MODE</span><span class="status-value">DEVNET</span></div>
+      <div class="status-row"><span class="status-label">24H TRADES</span><span class="status-value" id="trades-24h">--</span></div>
+      <div class="status-row"><span class="status-label">24H P/L</span><span class="status-value" style="color:var(--green)" id="pnl-24h">+-- SOL</span></div>
+      <div class="status-row"><span class="status-label">WALLET</span><span class="status-value" style="font-size:10px">Gx7K...4mNz</span></div>
+      <div class="status-row"><span class="status-label">JITO MEV</span><span class="status-value" style="color:var(--green)">● ENABLED</span></div>
+    </div>
+
+    <!-- Quick Links -->
+    <div class="panel">
+      <div class="panel-title">Quick Links</div>
+      <a href="https://maineiactrader.com" target="_blank" class="quick-link">maineiactrader.com</a>
+      <a href="https://stackerzero.com" target="_blank" class="quick-link">stackerzero.com</a>
+      <a href="https://gh0st.lol" target="_blank" class="quick-link">gh0st.lol</a>
+      <a href="https://t.me/TheRuralDegen" target="_blank" class="quick-link">Telegram: TheRuralDegen</a>
+      <a href="https://jup.ag" target="_blank" class="quick-link">Jupiter Exchange</a>
+    </div>
+
+    <!-- System Stats -->
+    <div class="panel" style="grid-column:span 3">
+      <div class="panel-title">MollyOS System</div>
+      <div style="display:grid;grid-template-columns:repeat(5,1fr);gap:16px;font-size:12px;">
+        <div><div style="color:var(--green-dim)">VERSION</div><div style="margin-top:4px">v1.0.0</div></div>
+        <div><div style="color:var(--green-dim)">UPTIME</div><div style="margin-top:4px" id="uptime">0d 0h 0m</div></div>
+        <div><div style="color:var(--green-dim)">API STATUS</div><div style="margin-top:4px" id="api-status">● CHECKING</div></div>
+        <div><div style="color:var(--green-dim)">DATA FEEDS</div><div style="margin-top:4px"><span id="feed-count">0</span>/5 ACTIVE</div></div>
+        <div><div style="color:var(--green-dim)">TELEGRAM</div><div style="margin-top:4px" id="tg-status">● WAITING</div></div>
+      </div>
+    </div>
+  </main>
+
+  <div class="ticker">
+    <div class="ticker-content" id="ticker">
+      <span class="ticker-item">🔄 Initializing MOLLY//OS data feeds...</span>
+    </div>
+  </div>
+
+  <script>
+    // ── CONFIG ──────────────────────────────────────────────
+    const CONFIG = {
+      TELEGRAM_BOT_TOKEN: '8424830406:AAFGdCOs1yVqJick7QfSup7j9PMIMHs7uTU',
+      TELEGRAM_CHANNEL: 'TheRuralDegen',
+      TELEGRAM_POST_COUNT: 8,
+      TELEGRAM_REFRESH: 60000,
+    };
+
+    // ── MATRIX RAIN ─────────────────────────────────────────
+    const canvas = document.getElementById('matrix');
+    const ctx = canvas.getContext('2d');
+    function resizeCanvas() { canvas.width = window.innerWidth; canvas.height = window.innerHeight; }
+    resizeCanvas();
+    window.addEventListener('resize', resizeCanvas);
+
+    const chars = 'ｱｲｳｴｵｶｷｸｹｺｻｼｽｾｿﾀﾁﾂﾃﾄﾅﾆﾇﾈﾉﾊﾋﾌﾍﾎﾏﾐﾑﾒﾓﾔﾕﾖﾗﾘﾙﾚﾛﾜﾝ0123456789$₿◎';
+    const fontSize = 14;
+    let drops = Array(Math.floor(canvas.width / fontSize)).fill(1);
+    function drawMatrix() {
+      ctx.fillStyle = 'rgba(0,0,0,0.05)';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.fillStyle = '#00ff4130';
+      ctx.font = `${fontSize}px monospace`;
+      for (let i = 0; i < drops.length; i++) {
+        ctx.fillText(chars[Math.floor(Math.random() * chars.length)], i * fontSize, drops[i] * fontSize);
+        if (drops[i] * fontSize > canvas.height && Math.random() > 0.975) drops[i] = 0;
+        drops[i]++;
+      }
+    }
+    setInterval(drawMatrix, 50);
+
+    // ── CLOCK ───────────────────────────────────────────────
+    function updateClock() {
+      const now = new Date();
+      document.getElementById('clock').textContent = now.toLocaleTimeString('en-US', { hour12: false, timeZone: 'America/New_York' });
+      document.getElementById('date').textContent = now.toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric', timeZone: 'America/New_York' });
+      document.getElementById('last-update').textContent = now.toLocaleTimeString('en-US', { hour12: false });
+    }
+    setInterval(updateClock, 1000);
+    updateClock();
+
+    // ── UPTIME ──────────────────────────────────────────────
+    const startTime = Date.now();
+    function updateUptime() {
+      const e = Date.now() - startTime;
+      document.getElementById('uptime').textContent = `${Math.floor(e/86400000)}d ${Math.floor((e%86400000)/3600000)}h ${Math.floor((e%3600000)/60000)}m`;
+    }
+    setInterval(updateUptime, 60000);
+    updateUptime();
+
+    // ── BLOCK HEIGHT ────────────────────────────────────────
+    let blockHeight = 892847321;
+    function updateBlockHeight() {
+      blockHeight += Math.floor(Math.random() * 3 + 1);
+      document.getElementById('block-height').textContent = blockHeight.toLocaleString();
+    }
+    setInterval(updateBlockHeight, 2000);
+    updateBlockHeight();
+
+    // ── FEED COUNT ──────────────────────────────────────────
+    let feedsActive = 0;
+    function updateFeedCount() {
+      document.getElementById('feed-count').textContent = feedsActive;
+      document.getElementById('api-status').innerHTML = feedsActive > 0
+        ? '<span style="color:var(--green)">● ONLINE</span>'
+        : '<span style="color:var(--yellow)">● LOADING</span>';
+    }
+
+    // ── CRYPTO PRICES ───────────────────────────────────────
+    let priceHistory = [];
+    async function fetchCryptoPrices() {
+      try {
+        const r = await fetch('https://api.coingecko.com/api/v3/simple/price?ids=bitcoin,solana&vs_currencies=usd&include_24hr_change=true');
+        const d = await r.json();
+        const btcPrice = d.bitcoin.usd;
+        const btcChange = d.bitcoin.usd_24h_change;
+        document.getElementById('btc-price').textContent = '$' + btcPrice.toLocaleString('en-US', { maximumFractionDigits: 0 });
+        const btcEl = document.getElementById('btc-change');
+        btcEl.textContent = (btcChange >= 0 ? '▲ ' : '▼ ') + Math.abs(btcChange).toFixed(2) + '%';
+        btcEl.className = 'price-change ' + (btcChange >= 0 ? 'up' : 'down');
+
+        const solPrice = d.solana.usd;
+        const solChange = d.solana.usd_24h_change;
+        document.getElementById('sol-price').textContent = '$' + solPrice.toFixed(2);
+        const solEl = document.getElementById('sol-change');
+        solEl.textContent = (solChange >= 0 ? '▲ ' : '▼ ') + Math.abs(solChange).toFixed(2) + '%';
+        solEl.className = 'price-change ' + (solChange >= 0 ? 'up' : 'down');
+
+        priceHistory.push(btcPrice);
+        if (priceHistory.length > 14) priceHistory.shift();
+        updateChart();
+        feedsActive = Math.max(feedsActive, 2);
+        updateFeedCount();
+      } catch(e) { console.error('Crypto error:', e); }
+    }
+
+    async function fetchBTCRange() {
+      try {
+        const r = await fetch('https://api.coingecko.com/api/v3/coins/bitcoin/market_chart?vs_currency=usd&days=1');
+        const d = await r.json();
+        const prices = d.prices.map(p => p[1]);
+        document.getElementById('btc-low').textContent = '$' + Math.min(...prices).toLocaleString('en-US', { maximumFractionDigits: 0 });
+        document.getElementById('btc-high').textContent = '$' + Math.max(...prices).toLocaleString('en-US', { maximumFractionDigits: 0 });
+      } catch(e) {}
+    }
+
+    function updateChart() {
+      const container = document.getElementById('btc-chart');
+      if (priceHistory.length < 2) return;
+      const min = Math.min(...priceHistory);
+      const max = Math.max(...priceHistory);
+      const range = (max - min) || 1;
+      container.innerHTML = priceHistory.map(p => {
+        const h = Math.max(5, ((p - min) / range) * 100);
+        return `<div class="chart-bar" style="height:${h}%"></div>`;
+      }).join('');
+    }
+
+    // ── FEAR & GREED ─────────────────────────────────────────
+    async function fetchFearGreed() {
+      try {
+        const r = await fetch('https://api.alternative.me/fng/');
+        const d = await r.json();
+        const value = parseInt(d.data[0].value);
+        const label = d.data[0].value_classification.toUpperCase();
+        const color = value <= 25 ? '#ff3333' : value <= 45 ? '#ff6600' : value <= 55 ? '#ffcc00' : value <= 75 ? '#88ff00' : '#00ff41';
+        const fg = document.getElementById('fg-value');
+        fg.textContent = value;
+        fg.style.color = color;
+        fg.style.textShadow = `0 0 30px ${color}, 0 0 60px ${color}`;
+        document.getElementById('fg-label').textContent = label;
+        document.getElementById('fg-label').style.color = color;
+        document.getElementById('fg-fill').style.width = value + '%';
+        feedsActive = Math.max(feedsActive, 3);
+        updateFeedCount();
+      } catch(e) {}
+    }
+
+    // ── WEATHER ──────────────────────────────────────────────
+    async function fetchWeather() {
+      try {
+        const r = await fetch('https://wttr.in/Bangor,ME?format=j1');
+        const d = await r.json();
+        const c = d.current_condition[0];
+        document.getElementById('weather-temp').textContent = c.temp_F + '°F';
+        document.getElementById('weather-feels').textContent = c.FeelsLikeF + '°F';
+        document.getElementById('weather-condition').textContent = c.weatherDesc[0].value;
+        const code = parseInt(c.weatherCode);
+        let icon = '☀️';
+        if (code >= 200 && code < 300) icon = '⛈';
+        else if (code >= 300 && code < 600) icon = '🌧';
+        else if (code >= 600 && code < 700) icon = '❄️';
+        else if (code >= 700 && code < 800) icon = '🌫';
+        else if (code > 800) icon = '☁️';
+        document.getElementById('weather-icon').textContent = icon;
+        feedsActive = Math.max(feedsActive, 4);
+        updateFeedCount();
+      } catch(e) { document.getElementById('weather-condition').textContent = 'Data unavailable'; }
+    }
+
+    // ── WHALE ALERTS (simulated) ──────────────────────────────
+    function generateWhaleAlerts() {
+      const exchanges = ['Binance', 'Coinbase', 'Kraken', 'Unknown', 'OKX'];
+      const actions = ['buy', 'sell', 'transfer'];
+      const coins = ['BTC', 'SOL', 'ETH', 'USDC'];
+      const alerts = Array.from({ length: 5 }, () => {
+        const action = actions[Math.floor(Math.random() * actions.length)];
+        const coin = coins[Math.floor(Math.random() * coins.length)];
+        const amount = coin === 'USDC' ? (Math.random() * 10 + 1).toFixed(1) + 'M' : Math.floor(Math.random() * 500 + 50).toLocaleString();
+        return { time: Math.floor(Math.random() * 60) + 'm', action, amount: amount + ' ' + coin, exchange: exchanges[Math.floor(Math.random() * exchanges.length)] };
+      });
+      document.getElementById('whale-alerts').innerHTML = alerts.map(a =>
+        `<div class="whale-alert">
+          <span class="whale-time">${a.time}</span>
+          <span class="whale-action ${a.action}">${a.action.toUpperCase()}</span>
+          <span style="flex:1">${a.amount}</span>
+          <span style="color:var(--green-dim)">${a.exchange}</span>
+        </div>`
+      ).join('');
+      feedsActive = Math.max(feedsActive, 5);
+      updateFeedCount();
+    }
+
+    // ── TELEGRAM FEED ─────────────────────────────────────────
+    let lastMessageId = 0;
+    function getTimeAgo(date) {
+      const s = Math.floor((new Date() - date) / 1000);
+      if (s < 60) return 'just now';
+      if (s < 3600) return Math.floor(s / 60) + 'm ago';
+      if (s < 86400) return Math.floor(s / 3600) + 'h ago';
+      return Math.floor(s / 86400) + 'd ago';
+    }
+
+    function renderTelegramPosts(posts) {
+      document.getElementById('telegram-feed').innerHTML = posts.map(post => {
+        const timeAgo = getTimeAgo(new Date(post.date * 1000));
+        const text = (post.text || post.caption || '');
+        const linked = text
+          .replace(/(https?:\/\/[^\s]+)/g, '<a href="$1" target="_blank" class="tg-link">$1</a>')
+          .replace(/@(\w+)/g, '<a href="https://t.me/$1" target="_blank" class="tg-link">@$1</a>');
+        const isNew = post.message_id > lastMessageId;
+        const hasMedia = post.photo || post.video || post.document;
+        return `<div class="tg-post ${isNew ? 'tg-new' : ''}">
+          <div class="tg-meta"><span>${timeAgo}</span><span>#${post.message_id}</span></div>
+          <div class="tg-text">${linked || '<em style="color:var(--green-dim)">[media]</em>'}</div>
+          ${hasMedia ? `<div class="tg-media">📎 ${post.photo ? 'Photo' : post.video ? 'Video' : 'File'}</div>` : ''}
+        </div>`;
+      }).join('');
+      if (posts.length > 0) lastMessageId = Math.max(...posts.map(p => p.message_id));
+    }
+
+    async function fetchTelegramFeed() {
+      const { TELEGRAM_BOT_TOKEN: token, TELEGRAM_CHANNEL: channel, TELEGRAM_POST_COUNT: count } = CONFIG;
+      document.getElementById('tg-channel-name').textContent = channel;
+      try {
+        const r = await fetch(`https://api.telegram.org/bot${token}/getUpdates?limit=${count}&allowed_updates=["channel_post"]`);
+        const d = await r.json();
+        if (d.ok && d.result.length > 0) {
+          const posts = d.result.filter(u => u.channel_post).map(u => u.channel_post).reverse();
+          if (posts.length > 0) {
+            renderTelegramPosts(posts);
+            document.getElementById('tg-status').innerHTML = '<span style="color:var(--green)">● LIVE</span>';
+            return;
+          }
+        }
+        // Fallback display
+        document.getElementById('telegram-feed').innerHTML = `
+          <div class="tg-post">
+            <div class="tg-meta">● CONNECTED</div>
+            <div class="tg-text">Watching @${channel} for new posts...<br><br>
+              <a href="https://t.me/${channel}" target="_blank" class="tg-link">Open channel →</a>
+            </div>
+          </div>`;
+        document.getElementById('tg-status').innerHTML = '<span style="color:var(--green)">● CONNECTED</span>';
+      } catch(e) {
+        document.getElementById('tg-status').innerHTML = '<span style="color:var(--red)">● ERROR</span>';
+        document.getElementById('telegram-feed').innerHTML = `<div class="tg-post"><div class="tg-text" style="color:var(--red)">Connection error: ${e.message}</div></div>`;
+      }
+    }
+
+    // ── SNIPE STATUS ──────────────────────────────────────────
+    function updateSnipeData() {
+      document.getElementById('trades-24h').textContent = Math.floor(Math.random() * 50 + 20);
+      document.getElementById('pnl-24h').textContent = '+' + (Math.random() * 5 + 0.5).toFixed(2) + ' SOL';
+    }
+
+    // ── NEWS TICKER ───────────────────────────────────────────
+    const headlines = [
+      '🔥 BTC holding key support levels',
+      '⚡ Solana ecosystem TVL climbing',
+      '📊 On-chain metrics show accumulation',
+      '🐋 Whale movements detected on major exchanges',
+      '🟠 StackerZero: Bitcoin defense & quantum research',
+      '📈 Fear & Greed Index in Extreme Fear — contrarian signal?',
+      '🔐 gh0st.lol — ethical hacking learning game live',
+      '💎 Diamond hands through volatility',
+      '⛏️ Mining difficulty adjustment incoming',
+      '🌐 Layer 2 adoption accelerating',
+    ];
+    function updateTicker() {
+      const text = headlines.join('   ///   ');
+      document.getElementById('ticker').innerHTML = `<span class="ticker-item">${text}</span><span class="ticker-item">${text}</span>`;
+    }
+
+    // ── INIT ──────────────────────────────────────────────────
+    fetchCryptoPrices();
+    fetchBTCRange();
+    fetchFearGreed();
+    fetchWeather();
+    generateWhaleAlerts();
+    fetchTelegramFeed();
+    updateTicker();
+    updateSnipeData();
+
+    setInterval(fetchCryptoPrices, 30000);
+    setInterval(fetchBTCRange, 300000);
+    setInterval(fetchFearGreed, 300000);
+    setInterval(fetchWeather, 600000);
+    setInterval(generateWhaleAlerts, 120000);
+    setInterval(fetchTelegramFeed, CONFIG.TELEGRAM_REFRESH);
+    setInterval(updateSnipeData, 60000);
+  </script>
+</body>
+</html>
